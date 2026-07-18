@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en" ng-app="expenseApp">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Advanced Expense Tracker</title>
+<script src="https://ajax.googleapis.com/ajax/libs/angularjs/1.8.2/angular.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Arial;background:#eef2f7;color:#222}
+.dark{background:#121212;color:#eee}.wrap{max-width:1100px;margin:auto;padding:20px}
+.card{background:#fff;padding:18px;border-radius:12px;margin:15px 0;box-shadow:0 4px 12px rgba(0,0,0,.12)}
+.dark .card{background:#1f1f1f}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.box{padding:15px;border-radius:10px;background:#2d8cff;color:#fff;text-align:center}
+input,select{width:100%;padding:10px;margin:6px 0}button{padding:10px 14px;border:0;border-radius:6px;background:#2d8cff;color:#fff;cursor:pointer;margin:2px}
+table{width:100%;border-collapse:collapse}th,td{border:1px solid #ccc;padding:8px;text-align:center}
+@media(max-width:700px){table{display:block;overflow:auto}}
+</style>
+</head>
+<body ng-controller="MainCtrl" ng-class="{'dark':dark}">
+<div class="wrap">
+<h1>Expense Tracker</h1>
+<button ng-click="dark=!dark">Toggle Dark Mode</button>
+
+<div class="card">
+<h3>Add Transaction</h3>
+<select ng-model="form.type"><option>Income</option><option>Expense</option></select>
+<input ng-model="form.title" placeholder="Title">
+<input type="number" ng-model="form.amount" placeholder="Amount">
+<input type="date" ng-model="form.date">
+<select ng-model="form.category">
+<option>Salary</option><option>Food</option><option>Travel</option><option>Shopping</option><option>Bills</option><option>Entertainment</option><option>Other</option>
+</select>
+<button ng-click="save()">{{edit==-1?'Add':'Update'}}</button>
+</div>
+
+<div class="grid">
+<div class="box"><h3>Income</h3><h2>₹{{income()}}</h2></div>
+<div class="box"><h3>Expense</h3><h2>₹{{expense()}}</h2></div>
+<div class="box"><h3>Balance</h3><h2>₹{{balance()}}</h2></div>
+<div class="box"><h3>Transactions</h3><h2>{{items.length}}</h2></div>
+</div>
+
+<div class="card">
+<input ng-model="search" placeholder="Search">
+<input type="date" ng-model="filterDate">
+<table>
+<tr><th>Type</th><th>Title</th><th>Category</th><th>Date</th><th>Amount</th><th>Action</th></tr>
+<tr ng-repeat="i in items | filter:search">
+<td ng-if="!filterDate || i.date==filterDate">{{i.type}}</td>
+<td ng-if="!filterDate || i.date==filterDate">{{i.title}}</td>
+<td ng-if="!filterDate || i.date==filterDate">{{i.category}}</td>
+<td ng-if="!filterDate || i.date==filterDate">{{i.date}}</td>
+<td ng-if="!filterDate || i.date==filterDate">₹{{i.amount}}</td>
+<td ng-if="!filterDate || i.date==filterDate">
+<button ng-click="load($index)">Edit</button>
+<button ng-click="del($index)">Delete</button>
+</td>
+</tr>
+</table>
+<button ng-click="csv()">Export CSV</button>
+</div>
+
+<div class="card"><canvas id="pie"></canvas></div>
+<div class="card"><canvas id="bar"></canvas></div>
+</div>
+
+<script>
+angular.module("expenseApp",[]).controller("MainCtrl",function($scope,$timeout){
+$scope.items=JSON.parse(localStorage.getItem("tx"))||[
+{type:"Income",title:"Pocket Money",amount:3000,date:"2026-07-01",category:"Pocket Money"},
+{type:"Expense",title:"PG Rent",amount:1800,date:"2026-07-02",category:"Rent"},
+{type:"Expense",title:"Food",amount:450,date:"2026-07-04",category:"Food"},
+{type:"Expense",title:"College Bus",amount:250,date:"2026-07-06",category:"Travel"},
+{type:"Expense",title:"Mobile Recharge",amount:200,date:"2026-07-10",category:"Bills"},
+{type:"Expense",title:"Snacks",amount:120,date:"2026-07-13",category:"Food"},
+{type:"Expense",title:"Stationery",amount:80,date:"2026-07-16",category:"Education"},
+{type:"Expense",title:"Laundry",amount:100,date:"2026-07-18",category:"Other"}
+];
+$scope.form={type:"Expense"};$scope.edit=-1;
+$scope.sync=function(){localStorage.setItem("tx",JSON.stringify($scope.items));$timeout(draw,50);}
+$scope.save=function(){
+if(!$scope.form.title||!$scope.form.amount)return alert("Fill all fields");
+let o=angular.copy($scope.form);o.amount=+o.amount;
+if($scope.edit==-1)$scope.items.push(o);else{$scope.items[$scope.edit]=o;$scope.edit=-1;}
+$scope.form={type:"Expense"};$scope.sync();
+}
+$scope.load=i=>{$scope.form=angular.copy($scope.items[i]);$scope.edit=i;}
+$scope.del=i=>{$scope.items.splice(i,1);$scope.sync();}
+$scope.income=()=> $scope.items.filter(x=>x.type=="Income").reduce((a,b)=>a+b.amount,0);
+$scope.expense=()=> $scope.items.filter(x=>x.type=="Expense").reduce((a,b)=>a+b.amount,0);
+$scope.balance=()=> $scope.income()-$scope.expense();
+$scope.csv=function(){
+let s="Type,Title,Category,Date,Amount\n";
+$scope.items.forEach(x=>s+=`${x.type},${x.title},${x.category},${x.date},${x.amount}\n`);
+let a=document.createElement("a");
+a.href=URL.createObjectURL(new Blob([s],{type:"text/csv"}));
+a.download="expenses.csv";a.click();
+}
+function draw(){
+let cat={};$scope.items.forEach(x=>{if(x.type=="Expense")cat[x.category]=(cat[x.category]||0)+x.amount;});
+let l=Object.keys(cat),d=Object.values(cat);
+if(window.p1)window.p1.destroy();if(window.p2)window.p2.destroy();
+window.p1=new Chart(document.getElementById("pie"),{type:"pie",data:{labels:l,datasets:[{data:d}]}})
+window.p2=new Chart(document.getElementById("bar"),{type:"bar",data:{labels:["Income","Expense","Balance"],datasets:[{data:[$scope.income(),$scope.expense(),$scope.balance()]}]}})
+}
+$scope.sync();
+});
+</script>
+</body></html>
